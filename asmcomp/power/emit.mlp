@@ -355,6 +355,36 @@ let store_needs_lwsync chunk assignment =
 let valid_offset instr ofs =
   ofs land 3 = 0 || (instr <> "ld" && instr <> "std" && instr <> "lwa")
 
+(* Load an OCaml int [n] into a GPR using the same decomposition as
+   [Iconst_int]: 16-bit li, else addis+addi (signed 32-bit), else addis+ori
+   (unsigned 32-bit), else TOC load (ELF64 only). For large array indices
+   that exceed the addis+ori 32-bit window, this is the only way to
+   materialise the value. *)
+let emit_load_int_into reg n =
+  let nn = Nativeint.of_int n in
+  if is_native_immediate nn then
+    `	li	{emit_gpr reg}, {emit_nativeint nn}\n`
+  else begin
+    let (lo, hi) = native_low_high_s nn in
+    if hi >= -0x8000 && hi <= 0x7FFF then begin
+      `	addis	{emit_gpr reg}, 0, {emit_int hi}\n`;
+      if lo <> 0 then
+        `	addi	{emit_gpr reg}, {emit_gpr reg}, {emit_int lo}\n`
+    end else begin
+      let (lo, hi) = native_low_high_u nn in
+      if hi >= -0x8000 && hi <= 0x7FFF then begin
+        `	addis	{emit_gpr reg}, 0, {emit_int hi}\n`;
+        if lo <> 0 then
+          `	ori	{emit_gpr reg}, {emit_gpr reg}, {emit_int lo}\n`
+      end else begin
+        match abi with
+        | ELF32 -> assert false
+        | ELF64v1 | ELF64v2 ->
+            emit_tocload emit_gpr reg (TocInt nn)
+      end
+    end
+  end
+
 let emit_load_store instr addressing_mode addr n arg =
   match addressing_mode with
   | Ibased(s, d) ->
@@ -401,10 +431,20 @@ let emit_load_store instr addressing_mode addr n arg =
         `	{emit_string instr}	{emit_reg arg}, {emit_int ofs}({emit_reg addr.(n)})\n`
       else begin
         let (lo, hi) = low_high_u ofs in
-        `	addis	0, 0, {emit_int hi}\n`;
-        if lo <> 0 then
-          `	ori	0, 0, {emit_int lo}\n`;
-        `	{emit_string instr}x	{emit_reg arg}, {emit_reg addr.(n)}, 0\n`
+        if hi >= -0x8000 && hi <= 0x7FFF then begin
+          `	addis	0, 0, {emit_int hi}\n`;
+          if lo <> 0 then
+            `	ori	0, 0, {emit_int lo}\n`;
+          `	{emit_string instr}x	{emit_reg arg}, {emit_reg addr.(n)}, 0\n`
+        end else begin
+          (* ofs exceeds the addis+ori 32-bit window; load it via the full
+             Iconst_int decomposition.  We use r11 rather than r0, because
+             the TOC fallback emits an [ld Rd, @toc@l(Rd)] whose Ra is
+             architecturally treated as literal 0 when Rd=0 rather than
+             GPR[0], producing wrong code. *)
+          emit_load_int_into 11 ofs;
+          `	{emit_string instr}x	{emit_reg arg}, {emit_reg addr.(n)}, 11\n`
+        end
       end
   | Iindexed2 ->
       `	{emit_string instr}x	{emit_reg arg}, {emit_reg addr.(n)}, {emit_reg addr.(n+1)}\n`
