@@ -1,5 +1,5 @@
 (* TEST
-   arch_amd64 || arch_arm64 || arch_riscv || arch_s390x;
+   arch64;
    native;
 *)
 
