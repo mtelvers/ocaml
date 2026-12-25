@@ -88,8 +88,15 @@ method! effects_of e =
 
 method select_addressing _chunk exp =
   (* Offsets that are not 16-bit immediates are built with an addis/ori or
-     addis/addi pair, so they must fit in 32 bits. *)
-  let fits d = d >= -0x8000_0000 && d <= 0x7FFF_7FFF in
+     addis/addi pair, so they must fit in 32 bits.  On PPC32 any OCaml int
+     already fits (max_int = 2^30-1), so skip the check there — writing the
+     ±2^31 literal here would overflow during compilation. *)
+  let fits d =
+    size_int = 4
+    || (let d = Nativeint.of_int d in
+        Nativeint.compare d (-0x8000_0000n) >= 0
+        && Nativeint.compare d 0x7FFF_7FFFn <= 0)
+  in
   match select_addr exp with
     (Asymbol s, d, _dbg) when fits d ->
       (Ibased(s, d), Ctuple [])
