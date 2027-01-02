@@ -1,3 +1,21 @@
+== 32-bit and Big-Endian Native Code Backends
+
+This branch adds native code (ocamlopt) support for architectures not
+currently supported by upstream OCaml 5.x multicore:
+
+[cols="1,1,2,1", options="header"]
+|===
+| Backend | Status | Tests | Date
+| i386 (32-bit x86) | icon:check-circle[role=green] pass | 1680 passed, 71 skipped, 0 failed | 2027-01-02
+| armhf (32-bit ARM) | icon:check-circle[role=green] pass | 1680 passed, 71 skipped, 0 failed | 2027-01-02
+| powerpc (32-bit PPC) | icon:check-circle[role=green] pass | 1676 passed, 75 skipped, 0 failed | 2027-01-02
+| ppc64 (64-bit PPC BE) | icon:check-circle[role=green] pass | 1692 passed, 59 skipped, 0 failed | 2027-01-02
+|===
+
+Based on upstream https://github.com/ocaml/ocaml[`trunk`] at `77027fddf9`, rebased to `001fae28f6`.
+
+'''
+
 = README
 
 [CAUTION]
